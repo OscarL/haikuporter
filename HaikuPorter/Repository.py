@@ -6,9 +6,11 @@
 # -- Modules ------------------------------------------------------------------
 
 import codecs
+import datetime
 import glob
 import json
 import os
+import pickle
 import re
 import shutil
 from functools import cmp_to_key
@@ -411,13 +413,16 @@ class Repository(object):
 			if not self.quiet:
 				print('Populating repository ...')
 
-		skippedDir = os.path.join(self.path, '.skipped')
-		if not os.path.exists(skippedDir):
-			os.mkdir(skippedDir)
+		skippedPorts = dict() # PortID, timestamp
+		skippedPortsFile = os.path.join(self.path, '.skippedPorts')
+		if os.path.exists(skippedPortsFile):
+			with open(skippedPortsFile, 'rb') as skippedCacheFile:
+				try:
+					skippedPorts = pickle.load(skippedCacheFile)
+				except PickleError as e:
+					print('Error loading "%s": "%s"' % (skippedPortsFile, e))
 
-		for portName in sorted(self._portVersionsByName.keys(),
-				key=str.lower):
-
+		for portName in sorted(self._portVersionsByName.keys(), key=str.lower):
 			if explicitPortVersion and explicitPortVersion['name'] == portName:
 				versions = [explicitPortVersion['version']]
 				forceAllowUnstable = True
@@ -428,13 +433,12 @@ class Repository(object):
 			for version in versions:
 				portID = portName + '-' + version
 				port = allPorts[portID]
-				skippedFlag = os.path.join(skippedDir, portID)
 
 				# ignore recipes that were skipped last time unless they've
 				# been changed since then
-				if (os.path.exists(skippedFlag)
-					and (os.path.getmtime(port.recipeFilePath)
-						<= os.path.getmtime(skippedFlag))):
+				if (portID in skippedPorts
+					and (datetime.datetime.fromtimestamp(os.path.getmtime(port.recipeFilePath))
+						<= skippedPorts[portID])):
 					continue
 
 				# update all dependency-infos of port if the recipe is newer
@@ -449,20 +453,19 @@ class Repository(object):
 
 				# try to parse updated recipe
 				try:
-					port.parseRecipeFile(False, forceAllowUnstable,
-						forceAllowUnstable)
+					port.parseRecipeFile(False, forceAllowUnstable, forceAllowUnstable)
 
-					if not port.isBuildableOnTargetArchitecture(
-							forceAllowUnstable):
-						touchFile(skippedFlag)
+					if not port.isBuildableOnTargetArchitecture(forceAllowUnstable):
+						skippedPorts[portID] = datetime.datetime.now()
+						#skippedPorts[portID] = os.path.getmtime(port.recipeFilePath)
 						if not self.quiet:
 							status = port.statusOnTargetArchitecture
 							print(('\t%s is still marked as %s on target '
 								+ 'architecture') % (portID, status))
 						continue
 
-					if os.path.exists(skippedFlag):
-						os.remove(skippedFlag)
+					if portID in skippedPorts:
+						del skippedPorts[portID]
 
 					if not preserveFlags and port.checkFlag('build'):
 						if not self.quiet:
@@ -478,11 +481,14 @@ class Repository(object):
 
 				except SystemExit as e:
 					# take notice of broken recipe file
-					touchFile(skippedFlag)
+					skippedPorts[portID] = datetime.datetime.now()
 					if not os.path.exists(mainDependencyInfoFile):
 						if not self.quiet:
 							print('\trecipe for %s is still broken:' % portID)
 							print(prefixLines('\t', e.code))
+
+		with open(skippedPortsFile, 'wb') as skippedCacheFile:
+			pickle.dump(skippedPorts, skippedCacheFile, pickle.HIGHEST_PROTOCOL)
 
 		# This also drops mappings for updated ports to remove any possibly
 		# removed sub-packages.
