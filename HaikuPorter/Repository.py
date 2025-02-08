@@ -325,16 +325,16 @@ class Repository(object):
 		self._portIdForPackageId = {}
 		if os.path.exists(self._portIdForPackageIdFilePath):
 			try:
-				with open(self._portIdForPackageIdFilePath, 'r') as fh:
-					self._portIdForPackageId = json.load(fh)
+				with open(self._portIdForPackageIdFilePath, 'rb') as fh:
+					self._portIdForPackageId = pickle.load(fh)
 			except BaseException as e:
 				print(e)
 
 		self._portNameForPackageName = {}
 		if os.path.exists(self._portNameForPackageNameFilePath):
 			try:
-				with open(self._portNameForPackageNameFilePath, 'r') as fh:
-					self._portNameForPackageName = json.load(fh)
+				with open(self._portNameForPackageNameFilePath, 'rb') as fh:
+					self._portNameForPackageName = pickle.load(fh)
 			except BaseException as e:
 				print(e)
 
@@ -343,18 +343,16 @@ class Repository(object):
 		   names/IDs to a file"""
 
 		try:
-			with open(self._portIdForPackageIdFilePath, 'w') as fh:
-				json.dump(self._portIdForPackageId, fh, sort_keys=True,
-					indent=4, separators=(',', ' : '))
+			with open(self._portIdForPackageIdFilePath, 'wb') as fh:
+				pickle.dump(self._portIdForPackageId, fh)
 		except BaseException as e:
-			print(e)
+			print(e) # ToDo: this is lame
 
 		try:
-			with open(self._portNameForPackageNameFilePath, 'w') as fh:
-				json.dump(self._portNameForPackageName, fh, sort_keys=True,
-					indent=4, separators=(',', ' : '))
+			with open(self._portNameForPackageNameFilePath, 'wb') as fh:
+				pickle.dump(self._portNameForPackageName, fh)
 		except BaseException as e:
-			print(e)
+			print(e) # ToDo: this is lame
 
 	def _readFormatVersion(self):
 		"""Read format version of repository from file"""
