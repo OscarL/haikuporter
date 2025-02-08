@@ -95,7 +95,7 @@ class PackageInfo(object):
 	def _initializeCache(cls):
 		cls.hpkgCache = {}
 		cls.hpkgCacheDir = Configuration.getRepositoryPath()
-		cls.hpkgCachePath = os.path.join(cls.hpkgCacheDir, 'hpkgInfoCache')
+		cls.hpkgCachePath = os.path.join(cls.hpkgCacheDir, '.hpkgInfoCache')
 		if not os.path.exists(cls.hpkgCachePath):
 			return
 
