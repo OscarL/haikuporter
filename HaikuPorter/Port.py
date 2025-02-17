@@ -77,7 +77,7 @@ class Port(object):
 	testRequiresTypes = buildRequiresTypes + ['TEST_REQUIRES']
 
 	_repositoryDir = None
-	_recipeCacheDirName = 'recipeCache'
+	_recipeCacheDirName = '.recipeCache'
 
 	def __init__(self, name, version, category, baseDir, outputDir,
 		globalShellVariables, policy, secondaryArchitecture=None):
