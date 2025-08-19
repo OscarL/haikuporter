@@ -17,6 +17,8 @@ from functools import cmp_to_key
 from subprocess import check_call, check_output
 from textwrap import dedent
 
+from HaikuPorter import RepositoryCaches
+
 from .Configuration import Configuration
 from .DependencyResolver import DependencyResolver
 from .Options import getOption
@@ -447,7 +449,10 @@ class Repository(object):
 					activePorts.append(portID)
 					break
 
-				# try to parse updated recipe
+				# try to parse updated recipe (init recipes cache first):
+				if RepositoryCaches.gRecipesCache is None:
+					RepositoryCaches.gRecipesCache = RepositoryCaches.load_from_pickle(self.path, '.cachedRecipes')
+
 				try:
 					port.parseRecipeFile(False, forceAllowUnstable, forceAllowUnstable)
 
@@ -485,6 +490,8 @@ class Repository(object):
 		with open(skippedPortsFile, 'wb') as skippedCacheFile:
 			pickle.dump(skippedPorts, skippedCacheFile, pickle.HIGHEST_PROTOCOL)
 
+		RepositoryCaches.save_to_pickle(RepositoryCaches.gRecipesCache, self.path, '.cachedRecipes')
+
 		# This also drops mappings for updated ports to remove any possibly
 		# removed sub-packages.
 		self._removeStalePortForPackageMappings(activePorts)
@@ -510,8 +517,6 @@ class Repository(object):
 		"""check for any dependency-infos that no longer have a corresponding
 		   recipe file"""
 
-		allPorts = self.allPorts
-
 		if not self.quiet:
 			print("Looking for stale dependency-infos ...")
 		dependencyInfos = glob.glob(self.path + '/*.DependencyInfo')
@@ -533,22 +538,19 @@ class Repository(object):
 	def _removeStaleCachedRecipes(self, activePorts):
 		"""check for any cached recipe that no longer have a corresponding
 		   recipe file"""
-
-		allPorts = self.allPorts
+		if RepositoryCaches.gRecipesCache is None:
+			return
 
 		if not self.quiet:
 			print("Looking for stale cached recipes ...")
-		recipeCacheDir = os.path.join(self.path, Port._recipeCacheDirName)
-		cachedRecipes = glob.glob(recipeCacheDir + '/*-*-*')
-		for cachedRecipe in cachedRecipes:
-			cachedRecipeFileName = os.path.basename(cachedRecipe)
-			packageID = cachedRecipeFileName[:cachedRecipeFileName.rindex('-')]
+		for cachedRecipeId in RepositoryCaches.gRecipesCache.keys():
+			packageID = cachedRecipeId[:cachedRecipeId.rindex('-')]
 			portID = self.getPortIdForPackageId(packageID)
 
 			if not portID or portID not in activePorts:
 				if not self.quiet:
-					print('\tremoving ' + cachedRecipeFileName)
-				os.remove(cachedRecipe)
+					print('\tremoving ' + cachedRecipeId)
+				del RepositoryCaches.gRecipesCache[cachedRecipeId]
 
 	def _removePackagesForDependencyInfo(self, dependencyInfo):
 		"""remove all packages for the given dependency-info"""

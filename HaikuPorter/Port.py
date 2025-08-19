@@ -23,6 +23,8 @@ from functools import cmp_to_key
 from subprocess import (PIPE, STDOUT, CalledProcessError, Popen, check_call,
                         check_output)
 
+from HaikuPorter import RepositoryCaches
+
 from .BuildPlatform import buildPlatform
 from .ConfigParser import ConfigParser
 from .Configuration import Configuration
@@ -77,7 +79,6 @@ class Port(object):
 	testRequiresTypes = buildRequiresTypes + ['TEST_REQUIRES']
 
 	_repositoryDir = None
-	_recipeCacheDirName = '.recipeCache'
 
 	def __init__(self, name, version, category, baseDir, outputDir,
 		globalShellVariables, policy, secondaryArchitecture=None):
@@ -938,34 +939,25 @@ class Port(object):
 		return os.path.exists('%s/flag.%s-%s' % (self.workDir, name, index))
 
 	def _validateOrLoadFromCache(self, showWarnings):
-		recipeCacheDir = os.path.join(self._repositoryDir,
-			Port._recipeCacheDirName)
-		recipeCacheFile = os.path.join(recipeCacheDir, self.name + '-'
-			+ self.version + '-' + self.effectiveTargetArchitecture)
-
+		_cacheKey = self.name + '-' + self.version + '-' + self.effectiveTargetArchitecture
 		if (os.path.exists(self.preparedRecipeFile)
-			and os.path.exists(recipeCacheFile)
-			and os.path.getmtime(recipeCacheFile)
-				>= os.path.getmtime(self.recipeFilePath)):
-			with codecs.open(recipeCacheFile, 'r', 'utf-8') as cacheFile:
-				cached = json.loads(cacheFile.read())
-				if 'exception' in cached:
-					sysExit(cached['exception'])
-				return cached
-
-		if not os.path.exists(recipeCacheDir):
-			os.makedirs(recipeCacheDir)
+			and _cacheKey in RepositoryCaches.gRecipesCache
+			and RepositoryCaches.gRecipesCache[_cacheKey][0] >= os.path.getmtime(self.recipeFilePath)):
+			cached = RepositoryCaches.gRecipesCache[_cacheKey][1]
+			if 'exception' in cached:
+				sysExit(cached['exception'])
+			return cached
 
 		try:
 			recipeKeysByExtension, definedPhases \
 				= self.validateRecipeFile(showWarnings)
 		except SystemExit as exception:
-			with codecs.open(recipeCacheFile, 'w', 'utf-8') as cacheFile:
-				cacheFile.write(json.dumps({'exception': str(exception)}))
+			RepositoryCaches.gRecipesCache[_cacheKey] = (datetime.timestamp(datetime.now()),
+				{'exception': str(exception)})
 			raise
 
-		with codecs.open(recipeCacheFile, 'w', 'utf-8') as cacheFile:
-			cacheFile.write(json.dumps((recipeKeysByExtension, definedPhases)))
+		RepositoryCaches.gRecipesCache[_cacheKey] = (datetime.timestamp(datetime.now()),
+			(recipeKeysByExtension, definedPhases))
 
 		return recipeKeysByExtension, definedPhases
 
